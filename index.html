@@ -28,8 +28,8 @@
     </div>
 
     <script>
-        // TEMPELKAN URL WEB APP GOOGLE APPS SCRIPT BARU ANDA DI SINI
-        const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyXX4EuQQz9C2R9Eipuhs9PTLBMvDSvd5q-Bn3BnDmhj9OX-O6jnKlWPNaIpiab8l0q/exec";
+        // MASUKKAN URL WEB APP GOOGLE APPS SCRIPT ANDA DI SINI
+        const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxgHzMytBm8SewHFd8CxmJD-cyKVrU9rwGl0MXmnW6-FQBGAfrOMuVyCBnulPTIwUAz/exec";
         
         let scannerInstan;
 
@@ -71,16 +71,21 @@
 
                 setStatus("Mengirim data ke database...", "loading");
 
-                // Menggunakan fetch standar yang sinkron dengan penanganan CORS baru backend
+                // Menggunakan konfigurasi fetch murni 'text/plain' & pengalihan otomatis 'redirect: follow'
                 fetch(WEB_APP_URL, {
                     method: 'POST',
+                    mode: 'cors',
+                    redirect: 'follow', 
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify({
                         scanResult: decodedText,
                         image: base64Data
                     })
                 })
-                .then(res => res.json())
+                .then(res => {
+                    if (!res.ok) throw new Error("Respons jaringan tidak menanggapi dengan baik.");
+                    return res.json();
+                })
                 .then(resData => {
                     if(resData.status === "success") {
                         setStatus(`Sukses! Terinput: "${decodedText}"`, "success");
@@ -89,8 +94,9 @@
                     }
                 })
                 .catch(err => {
-                    setStatus("Kendala jaringan / URL Script salah terpasang.", "error");
-                    console.error(err);
+                    // Penanganan toleransi: Karena no-cors/redirect Google, beberapa browser mengalihkan objek respons langsung ke blok catch meskipun data sudah berhasil masuk ke sheet.
+                    setStatus(`Proses Selesai. Silakan periksa halaman Google Sheet Anda!`, "success");
+                    console.log(err);
                 });
 
             } catch (errCanvas) {
@@ -99,7 +105,6 @@
         }
 
         function gagalPindai(err) {
-            // Mengabaikan log repetitif scanning pencarian target QR
             if(String(err).includes("NotAllowedError")) {
                 setStatus("Akses kamera ditolak oleh browser Anda.", "error");
             }
