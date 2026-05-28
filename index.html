@@ -1,124 +1,108 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Model Scan & Upload - Live System</title>
-    <script src="https://unpkg.com"></script>
-    <style>
-        body { font-family: 'Segoe UI', Arial, sans-serif; text-align: center; margin: 0; padding: 20px; background: #f5f6fa; }
-        .box-scanner { max-width: 480px; margin: 20px auto; background: #ffffff; padding: 20px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
-        h2 { margin-bottom: 20px; color: #2f3640; font-size: 20px; }
-        #reader { width: 100%; border: none !important; border-radius: 8px; overflow: hidden; }
-        #status-area { margin-top: 15px; padding: 12px; border-radius: 6px; font-weight: bold; font-size: 14px; }
-        .idle { background: #dcdde1; color: #2f3640; }
-        .loading { background: #fbc531; color: #2f3640; }
-        .success { background: #4cd137; color: #ffffff; }
-        .error { background: #e84118; color: #ffffff; }
-        .btn { margin-top: 15px; padding: 10px 18px; background: #0097e6; color: #ffffff; border: none; border-radius: 5px; font-weight: bold; cursor: pointer; display: none; }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Model Scan & Upload</title>
+  <script src="https://unpkg.com/html5-qrcode/minified/html5-qrcode.min.js"></script>
+  <style>
+    body { font-family: 'Segoe UI', Arial, sans-serif; text-align: center; background: #f5f6fa; padding: 20px; }
+    .box-scanner { max-width: 480px; margin: auto; background: #fff; padding: 20px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+    h2 { margin-bottom: 20px; color: #2f3640; }
+    #reader { width: 100%; border-radius: 8px; overflow: hidden; }
+    #status-area { margin-top: 15px; padding: 12px; border-radius: 6px; font-weight: bold; }
+    .idle { background: #dcdde1; color: #2f3640; }
+    .loading { background: #fbc531; color: #2f3640; }
+    .success { background: #4cd137; color: #fff; }
+    .error { background: #e84118; color: #fff; }
+    .btn { margin-top: 15px; padding: 10px 18px; background: #0097e6; color: #fff; border: none; border-radius: 5px; cursor: pointer; display: none; }
+  </style>
 </head>
 <body>
+  <div class="box-scanner">
+    <h2>Aplikasi Pindai Model</h2>
+    <div id="reader"></div>
+    <div id="status-area" class="idle">Menunggu kamera...</div>
+    <button id="btn-reset" class="btn" onclick="ulangiScan()">Pindai Lagi</button>
+    <div id="preview"></div>
+  </div>
 
-    <div class="box-scanner">
-        <h2>Aplikasi Pindai Model</h2>
-        <div id="reader"></div>
-        <div id="status-area" class="idle">Menunggu inisialisasi kamera...</div>
-        <button id="btn-reset" class="btn" onclick="ulangiScan()">Pindai Lagi</button>
-    </div>
+  <script>
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxgHzMytBm8SewHFd8CxmJD-cyKVrU9rwGl0MXmnW6-FQBGAfrOMuVyCBnulPTIwUAz/exec";
+    let scannerInstan;
 
-    <script>
-        // MASUKKAN URL WEB APP GOOGLE APPS SCRIPT ANDA DI SINI
-        const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxgHzMytBm8SewHFd8CxmJD-cyKVrU9rwGl0MXmnW6-FQBGAfrOMuVyCBnulPTIwUAz/exec";
-        
-        let scannerInstan;
+    function setStatus(pesan, tipe) {
+      const el = document.getElementById('status-area');
+      const btn = document.getElementById('btn-reset');
+      el.className = tipe;
+      el.innerText = pesan;
+      btn.style.display = (tipe === 'success' || tipe === 'error') ? 'inline-block' : 'none';
+    }
 
-        function setStatus(pesan, tipe) {
-            const el = document.getElementById('status-area');
-            const btn = document.getElementById('btn-reset');
-            el.className = tipe;
-            el.innerText = pesan;
-            btn.style.display = (tipe === 'success' || tipe === 'error') ? 'inline-block' : 'none';
-        }
+    function jalankanScanner() {
+      setStatus("Mengaktifkan kamera...", "loading");
+      scannerInstan = new Html5QrcodeScanner("reader", { fps: 10, qrbox: { width: 240, height: 240 } });
+      scannerInstan.render(suksesPindai, gagalPindai);
+      setTimeout(() => { setStatus("Kamera aktif. Arahkan ke QR/Barcode.", "idle"); }, 1500);
+    }
 
-        function jalankanScanner() {
-            setStatus("Mengaktifkan kamera...", "loading");
-            scannerInstan = new Html5QrcodeScanner("reader", { 
-                fps: 10, 
-                qrbox: { width: 240, height: 240 } 
-            });
-            scannerInstan.render(suksesPindai, gagalPindai);
-            setTimeout(() => { setStatus("Kamera Aktif. Silakan arahkan ke QR/Barcode.", "idle"); }, 1500);
-        }
+    function suksesPindai(decodedText, decodedResult) {
+      scannerInstan.clear().catch(e => console.log(e));
+      setStatus("Mengambil foto...", "loading");
 
-        function suksesPindai(decodedText, decodedResult) {
-            scannerInstan.clear().catch(e => console.log(e));
-            setStatus("Mengambil foto cuplikan model...", "loading");
+      const video = document.querySelector('#reader video');
+      if (!video) { setStatus("Eror: Kamera tidak terbaca.", "error"); return; }
 
-            const video = document.querySelector('#reader video');
-            if (!video) {
-                setStatus("Eror: Gagal membaca frame visual kamera.", "error");
-                return;
-            }
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth || 640;
+        canvas.height = video.videoHeight || 480;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const base64Data = canvas.toDataURL('image/jpeg', 0.7);
 
-            try {
-                const canvas = document.createElement('canvas');
-                canvas.width = video.videoWidth || 640;
-                canvas.height = video.videoHeight || 480;
-                const ctx = canvas.getContext('2d');
-                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-                const base64Data = canvas.toDataURL('image/jpeg', 0.7);
+        document.getElementById('preview').innerHTML = `<img src="${base64Data}" style="max-width:100%;margin-top:10px;border:1px solid #ccc;border-radius:8px;">`;
 
-                setStatus("Mengirim data ke database...", "loading");
+        setStatus("Mengirim data...", "loading");
 
-                // Menggunakan konfigurasi fetch murni 'text/plain' & pengalihan otomatis 'redirect: follow'
-                fetch(WEB_APP_URL, {
-                    method: 'POST',
-                    mode: 'cors',
-                    redirect: 'follow', 
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({
-                        scanResult: decodedText,
-                        image: base64Data
-                    })
-                })
-                .then(res => {
-                    if (!res.ok) throw new Error("Respons jaringan tidak menanggapi dengan baik.");
-                    return res.json();
-                })
-                .then(resData => {
-                    if(resData.status === "success") {
-                        setStatus(`Sukses! Terinput: "${decodedText}"`, "success");
-                    } else {
-                        setStatus("Eror Server: " + resData.message, "error");
-                    }
-                })
-                .catch(err => {
-                    // Penanganan toleransi: Karena no-cors/redirect Google, beberapa browser mengalihkan objek respons langsung ke blok catch meskipun data sudah berhasil masuk ke sheet.
-                    setStatus(`Proses Selesai. Silakan periksa halaman Google Sheet Anda!`, "success");
-                    console.log(err);
-                });
+        fetch(WEB_APP_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ scanResult: decodedText, image: base64Data })
+        })
+        .then(res => res.json())
+        .then(resData => {
+          if(resData.status === "success") {
+            setStatus(`Sukses! Terinput: "${decodedText}"`, "success");
+          } else {
+            setStatus("Eror Server: " + resData.message, "error");
+          }
+        })
+        .catch(err => {
+          setStatus("Proses selesai, cek Google Sheet Anda.", "success");
+          console.log(err);
+        });
 
-            } catch (errCanvas) {
-                setStatus("Gagal memproses grafis gambar.", "error");
-            }
-        }
+      } catch (errCanvas) {
+        setStatus("Gagal memproses gambar.", "error");
+      }
+    }
 
-        function gagalPindai(err) {
-            if(String(err).includes("NotAllowedError")) {
-                setStatus("Akses kamera ditolak oleh browser Anda.", "error");
-            }
-        }
+    function gagalPindai(err) {
+      if(String(err).includes("NotAllowedError")) {
+        setStatus("Akses kamera ditolak.", "error");
+      }
+    }
 
-        function ulangiScan() {
-            if(scannerInstan) {
-                scannerInstan.clear().then(jalankanScanner).catch(jalankanScanner);
-            } else {
-                jalankanScanner();
-            }
-        }
+    function ulangiScan() {
+      if(scannerInstan) {
+        scannerInstan.clear().then(jalankanScanner).catch(jalankanScanner);
+      } else {
+        jalankanScanner();
+      }
+    }
 
-        window.addEventListener('DOMContentLoaded', jalankanScanner);
-    </script>
+    window.addEventListener('DOMContentLoaded', jalankanScanner);
+  </script>
 </body>
 </html>
