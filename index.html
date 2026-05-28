@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Model Scan & Upload</title>
+    <!-- Memuat Library Scanner QR/Barcode via CDN -->
+    <script src="https://unpkg.com"></script>
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; margin: 20px; background: #f4f4f9; }
+        #reader { width: 100%; max-width: 500px; margin: auto; background: white; padding: 10px; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        #status { margin-top: 20px; font-weight: bold; color: #333; }
+        .loading { color: orange; }
+        .success { color: green; }
+        .error { color: red; }
+    </style>
+</head>
+<body>
+
+    <h2>Aplikasi Scan & Simpan Otomatis</h2>
+    <div id="reader"></div>
+    <div id="status">Siap memindai...</div>
+
+    <script>
+        // GANTI URL DI BAWAH INI DENGAN URL WEB APP GOOGLE APPS SCRIPT ANDA
+        const WEB_APP_URL = "PASANG_URL_WEB_APP_ANDA_DISINI";
+
+        const html5QrcodeScanner = new Html5QrcodeScanner(
+            "reader", { fps: 10, qrbox: { width: 250, height: 250 } }
+        );
+
+        function onScanSuccess(decodedText, decodedResult) {
+            // Hentikan scanner sementara agar tidak dobel kirim
+            html5QrcodeScanner.clear();
+            document.getElementById('status').className = "loading";
+            document.getElementById('status').innerText = "Mengambil gambar dan mengirim data...";
+
+            // Mengambil gambar dari elemen video kamera internal html5-qrcode
+            const video = document.querySelector('#reader video');
+            const canvas = document.createElement('canvas');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const imageDataUrl = canvas.toDataURL('image/jpeg');
+
+            // Kirim data ke Google Apps Script
+            fetch(WEB_APP_URL, {
+                method: 'POST',
+                mode: 'no-cors', // Menghindari kendala CORS kebijakan browser
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    scanResult: decodedText,
+                    image: imageDataUrl
+                })
+            })
+            .then(() => {
+                document.getElementById('status').className = "success";
+                document.getElementById('status').innerText = `Sukses! Terkirim: "${decodedText}". Membuka kamera kembali...`;
+                
+                // Jeda 3 detik lalu aktifkan kamera kembali
+                setTimeout(() => { location.reload(); }, 3000);
+            })
+            .catch(err => {
+                document.getElementById('status').className = "error";
+                document.getElementById('status').innerText = "Gagal mengirim data: " + err;
+            });
+        }
+
+        html5QrcodeScanner.render(onScanSuccess);
+    </script>
+</body>
+</html>
