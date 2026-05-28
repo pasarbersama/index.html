@@ -4,15 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Model Scan & Upload</title>
-    <!-- Memuat Library Scanner QR/Barcode via CDN -->
     <script src="https://unpkg.com"></script>
     <style>
         body { font-family: Arial, sans-serif; text-align: center; margin: 20px; background: #f4f4f9; }
         #reader { width: 100%; max-width: 500px; margin: auto; background: white; padding: 10px; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
-        #status { margin-top: 20px; font-weight: bold; color: #333; }
-        .loading { color: orange; }
-        .success { color: green; }
-        .error { color: red; }
+        #status { margin-top: 20px; font-weight: bold; font-size: 16px; color: #333; }
+        .loading { color: #f39c12; }
+        .success { color: #27ae60; }
+        .error { color: #c0392b; }
     </style>
 </head>
 <body>
@@ -22,48 +21,54 @@
     <div id="status">Siap memindai...</div>
 
     <script>
-        // GANTI URL DI BAWAH INI DENGAN URL WEB APP GOOGLE APPS SCRIPT ANDA
-        const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxz4tNG0tqOWyP43BnF2c10Z4SB78U3jx1U-P-u_frYGc-6-4liCT-03-KNN6vX1dqc/exec";
+        // GANTI DENGAN URL WEB APP BARU ANDA YANG BERAKHIRAN /exec
+        const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwZPOMNfETSYb-dRvGW6DyTrZSmHYw83kA96-GhR26BCaWj_kgwDSzM7fQ3wQgN9mw/exec";
 
         const html5QrcodeScanner = new Html5QrcodeScanner(
             "reader", { fps: 10, qrbox: { width: 250, height: 250 } }
         );
 
         function onScanSuccess(decodedText, decodedResult) {
-            // Hentikan scanner sementara agar tidak dobel kirim
             html5QrcodeScanner.clear();
-            document.getElementById('status').className = "loading";
-            document.getElementById('status').innerText = "Mengambil gambar dan mengirim data...";
+            
+            const statusDiv = document.getElementById('status');
+            statusDiv.className = "loading";
+            statusDiv.innerText = "Mengambil foto & mengirimkan ke Google Drive...";
 
-            // Mengambil gambar dari elemen video kamera internal html5-qrcode
             const video = document.querySelector('#reader video');
+            if(!video) {
+                statusDiv.className = "error";
+                statusDiv.innerText = "Kamera tidak siap.";
+                return;
+            }
+            
             const canvas = document.createElement('canvas');
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
+            canvas.width = video.videoWidth || 640;
+            canvas.height = video.videoHeight || 480;
             const ctx = canvas.getContext('2d');
             ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-            const imageDataUrl = canvas.toDataURL('image/jpeg');
+            const imageDataUrl = canvas.toDataURL('image/jpeg', 0.7);
 
-            // Kirim data ke Google Apps Script
+            // Mengirim data menggunakan mode 'no-cors' agar melewati semua pemblokiran Google
             fetch(WEB_APP_URL, {
                 method: 'POST',
-                mode: 'no-cors', // Menghindari kendala CORS kebijakan browser
-                headers: { 'Content-Type': 'application/json' },
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'text/plain' },
                 body: JSON.stringify({
                     scanResult: decodedText,
                     image: imageDataUrl
                 })
             })
             .then(() => {
-                document.getElementById('status').className = "success";
-                document.getElementById('status').innerText = `Sukses! Terkirim: "${decodedText}". Membuka kamera kembali...`;
-                
-                // Jeda 3 detik lalu aktifkan kamera kembali
-                setTimeout(() => { location.reload(); }, 3000);
+                // Karena no-cors, browser akan menganggap proses selesai & aman
+                statusDiv.className = "success";
+                statusDiv.innerText = `Data "${decodedText}" sukses diproses! Membuka kamera kembali...`;
+                setTimeout(() => { location.reload(); }, 2500);
             })
             .catch(err => {
-                document.getElementById('status').className = "error";
-                document.getElementById('status').innerText = "Gagal mengirim data: " + err;
+                statusDiv.className = "error";
+                statusDiv.innerText = "Gagal koneksi: " + err;
+                setTimeout(() => { location.reload(); }, 3000);
             });
         }
 
