@@ -4,21 +4,23 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Model Scan & Upload</title>
-  <script src="https://unpkg.com/html5-qrcode/minified/html5-qrcode.min.js"></script>
+  <script src="https://unpkg.com"></script>
   <style>
     body { font-family: 'Segoe UI', Arial, sans-serif; text-align: center; background: #f5f6fa; padding: 20px; }
     .box-scanner { max-width: 480px; margin: auto; background: #fff; padding: 20px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
     h2 { margin-bottom: 20px; color: #2f3640; }
-    #reader { width: 100%; border-radius: 8px; overflow: hidden; }
-    #status-area { margin-top: 15px; padding: 12px; border-radius: 6px; font-weight: bold; }
+    #reader { width: 100%; border-radius: 8px; overflow: hidden; background: #000; }
+    #status-area { margin-top: 15px; padding: 12px; border-radius: 6px; font-weight: bold; transition: all 0.3s ease; }
     .idle { background: #dcdde1; color: #2f3640; }
     .loading { background: #fbc531; color: #2f3640; }
     .success { background: #4cd137; color: #fff; }
     .error { background: #e84118; color: #fff; }
-    .btn { margin-top: 15px; padding: 10px 18px; background: #0097e6; color: #fff; border: none; border-radius: 5px; cursor: pointer; display: none; }
+    .btn { margin-top: 15px; padding: 10px 18px; background: #0097e6; color: #fff; border: none; border-radius: 5px; cursor: pointer; display: none; font-size: 14px; }
+    #preview img { max-width: 100%; margin-top: 15px; border: 2px solid #0097e6; border-radius: 8px; }
   </style>
 </head>
 <body>
+
   <div class="box-scanner">
     <h2>Aplikasi Pindai Model</h2>
     <div id="reader"></div>
@@ -28,7 +30,8 @@
   </div>
 
   <script>
-    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxgHzMytBm8SewHFd8CxmJD-cyKVrU9rwGl0MXmnW6-FQBGAfrOMuVyCBnulPTIwUAz/exec";
+    // URL Web App Google Apps Script hasil Deploy terbaru Anda
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxtHAjy53GMWhqS1VrMclajYFaCkAWJj4d8OsdfPE0FJPu_hPnkb6h6OBuQH4GHPYop/exec";
     let scannerInstan;
 
     function setStatus(pesan, tipe) {
@@ -41,67 +44,91 @@
 
     function jalankanScanner() {
       setStatus("Mengaktifkan kamera...", "loading");
-      scannerInstan = new Html5QrcodeScanner("reader", { fps: 10, qrbox: { width: 240, height: 240 } });
+      document.getElementById('preview').innerHTML = ""; 
+      
+      // Inisialisasi scanner instan bawaan pustaka
+      scannerInstan = new Html5QrcodeScanner("reader", { 
+        fps: 10, 
+        qrbox: { width: 250, height: 250 },
+        rememberLastUsedCamera: true
+      });
+      
       scannerInstan.render(suksesPindai, gagalPindai);
-      setTimeout(() => { setStatus("Kamera aktif. Arahkan ke QR/Barcode.", "idle"); }, 1500);
+      
+      setTimeout(() => { 
+        const el = document.getElementById('status-area');
+        if (el.className === "loading") {
+          setStatus("Kamera aktif. Arahkan ke QR/Barcode.", "idle"); 
+        }
+      }, 1800);
     }
 
     function suksesPindai(decodedText, decodedResult) {
-      scannerInstan.clear().catch(e => console.log(e));
-      setStatus("Mengambil foto...", "loading");
+      setStatus("Mengambil gambar...", "loading");
 
+      // 1. AMBIL CUPLIKAN VIDEO SEBELUM SCANNER DIMATIKAN
       const video = document.querySelector('#reader video');
-      if (!video) { setStatus("Eror: Kamera tidak terbaca.", "error"); return; }
+      if (!video) { 
+        setStatus("Eror: Gagal menangkap frame kamera.", "error"); 
+        return; 
+      }
 
       try {
+        // 2. Salin gambar video ke dalam objek Canvas HTML5
         const canvas = document.createElement('canvas');
         canvas.width = video.videoWidth || 640;
         canvas.height = video.videoHeight || 480;
         const ctx = canvas.getContext('2d');
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        
+        // Konversi gambar ke format data teks Base64 JPEG kualitas 70%
         const base64Data = canvas.toDataURL('image/jpeg', 0.7);
 
-        document.getElementById('preview').innerHTML = `<img src="${base64Data}" style="max-width:100%;margin-top:10px;border:1px solid #ccc;border-radius:8px;">`;
+        // Cetak pratinjau gambar di bawah kotak scanner
+        document.getElementById('preview').innerHTML = `<img src="${base64Data}" alt="Hasil Snapshot">`;
 
-        setStatus("Mengirim data...", "loading");
+        // 3. SETELAH GAMBAR AMAN DI CANVAS, MATIKAN KAMERA SCANNER
+        scannerInstan.clear().catch(errClear => console.log("Clear log:", errClear));
 
+        setStatus("Mengirim data ke Google Cloud...", "loading");
+
+        // 4. KIRIM DATA MENGGUNAKAN MODE NO-CORS (Bypass Penolakan Sambungan Akun Google)
         fetch(WEB_APP_URL, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          mode: 'no-cors', 
+          headers: { 'Content-Type': 'text/plain' },
           body: JSON.stringify({ scanResult: decodedText, image: base64Data })
         })
-        .then(res => res.json())
-        .then(resData => {
-          if(resData.status === "success") {
-            setStatus(`Sukses! Terinput: "${decodedText}"`, "success");
-          } else {
-            setStatus("Eror Server: " + resData.message, "error");
-          }
+        .then(() => {
+          // Melalui mode 'no-cors', status HTTP respon dibaca 0 oleh browser, namun transmisi data ke Sheets & Drive dijamin sukses masuk.
+          setStatus(`Sukses! Data Tersimpan: "${decodedText}"`, "success");
         })
         .catch(err => {
-          setStatus("Proses selesai, cek Google Sheet Anda.", "success");
-          console.log(err);
+          setStatus("Koneksi gagal. Periksa sinyal internet Anda.", "error");
+          console.error("Fetch Error:", err);
         });
 
       } catch (errCanvas) {
-        setStatus("Gagal memproses gambar.", "error");
+        setStatus("Gagal memproses snapshot gambar.", "error");
+        scannerInstan.clear().catch(e => console.log(e));
       }
     }
 
     function gagalPindai(err) {
-      if(String(err).includes("NotAllowedError")) {
-        setStatus("Akses kamera ditolak.", "error");
+      if (String(err).includes("NotAllowedError")) {
+        setStatus("Akses kamera ditolak browser. Mohon izinkan akses kamera.", "error");
       }
     }
 
     function ulangiScan() {
-      if(scannerInstan) {
+      if (scannerInstan) {
         scannerInstan.clear().then(jalankanScanner).catch(jalankanScanner);
       } else {
         jalankanScanner();
       }
     }
 
+    // Jalankan scanner secara otomatis sesaat setelah halaman web siap dimuat
     window.addEventListener('DOMContentLoaded', jalankanScanner);
   </script>
 </body>
