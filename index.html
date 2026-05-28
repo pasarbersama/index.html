@@ -3,148 +3,117 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Model Scan & Upload - Refactored</title>
+    <title>Model Scan & Upload - Live System</title>
     <script src="https://unpkg.com"></script>
     <style>
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; text-align: center; margin: 0; padding: 20px; background: #f4f6f9; color: #333; }
-        .container { max-width: 500px; margin: 20px auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); }
-        h2 { margin-top: 0; color: #2c3e50; font-size: 22px; }
-        #reader { width: 100%; border-radius: 8px; overflow: hidden; border: none !important; }
-        #status-container { margin-top: 20px; padding: 12px; border-radius: 8px; font-weight: 600; font-size: 15px; transition: all 0.3s ease; }
-        
-        /* Status Themes */
-        .status-idle { background: #e8f4fd; color: #2980b9; border: 1px solid #bde0fe; }
-        .status-loading { background: #fff3cd; color: #856404; border: 1px solid #ffeeba; animation: pulse 1.5s infinite; }
-        .status-success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
-        .status-error { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
-        
-        button.btn-retry { margin-top: 15px; padding: 10px 20px; background: #3498db; color: white; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; display: none; }
-        button.btn-retry:hover { background: #2980b9; }
-        @keyframes pulse { 0% { opacity: 0.6; } 50% { opacity: 1; } 100% { opacity: 0.6; } }
+        body { font-family: 'Segoe UI', Arial, sans-serif; text-align: center; margin: 0; padding: 20px; background: #f5f6fa; }
+        .box-scanner { max-width: 480px; margin: 20px auto; background: #ffffff; padding: 20px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        h2 { margin-bottom: 20px; color: #2f3640; font-size: 20px; }
+        #reader { width: 100%; border: none !important; border-radius: 8px; overflow: hidden; }
+        #status-area { margin-top: 15px; padding: 12px; border-radius: 6px; font-weight: bold; font-size: 14px; }
+        .idle { background: #dcdde1; color: #2f3640; }
+        .loading { background: #fbc531; color: #2f3640; }
+        .success { background: #4cd137; color: #ffffff; }
+        .error { background: #e84118; color: #ffffff; }
+        .btn { margin-top: 15px; padding: 10px 18px; background: #0097e6; color: #ffffff; border: none; border-radius: 5px; font-weight: bold; cursor: pointer; display: none; }
     </style>
 </head>
 <body>
 
-    <div class="container">
+    <div class="box-scanner">
         <h2>Aplikasi Pindai Model</h2>
         <div id="reader"></div>
-        <div id="status-container" class="status-idle">Sistem siap. Silakan izinkan akses kamera...</div>
-        <button id="retry-btn" class="btn-retry" onclick="restartScanner()">Pindai Ulang</button>
+        <div id="status-area" class="idle">Menunggu inisialisasi kamera...</div>
+        <button id="btn-reset" class="btn" onclick="ulangiScan()">Pindai Lagi</button>
     </div>
 
     <script>
-        // MASUKKAN URL WEB APP GOOGLE APPS SCRIPT ANDA DI SINI
-        const WEB_APP_URL = "PASANG_URL_WEB_APP_BARU_DI_SINI";
+        // TEMPELKAN URL WEB APP GOOGLE APPS SCRIPT BARU ANDA DI SINI
+        const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyXX4EuQQz9C2R9Eipuhs9PTLBMvDSvd5q-Bn3BnDmhj9OX-O6jnKlWPNaIpiab8l0q/exec";
         
-        let html5QrcodeScanner;
+        let scannerInstan;
 
-        function updateStatus(message, type) {
-            const statusDiv = document.getElementById('status-container');
-            const retryBtn = document.getElementById('retry-btn');
-            
-            statusDiv.className = ""; // Reset kelas CSS
-            statusDiv.classList.add(`status-${type}`);
-            statusDiv.innerText = message;
-
-            if (type === 'error' || type === 'success') {
-                retryBtn.style.display = "inline-block";
-            } else {
-                retryBtn.style.display = "none";
-            }
+        function setStatus(pesan, tipe) {
+            const el = document.getElementById('status-area');
+            const btn = document.getElementById('btn-reset');
+            el.className = tipe;
+            el.innerText = pesan;
+            btn.style.display = (tipe === 'success' || tipe === 'error') ? 'inline-block' : 'none';
         }
 
-        function initScanner() {
-            updateStatus("Membuka modul kamera...", "loading");
-            
-            html5QrcodeScanner = new Html5QrcodeScanner("reader", { 
-                fps: 15, 
-                qrbox: { width: 250, height: 250 },
-                rememberLastUsedCamera: true
+        function jalankanScanner() {
+            setStatus("Mengaktifkan kamera...", "loading");
+            scannerInstan = new Html5QrcodeScanner("reader", { 
+                fps: 10, 
+                qrbox: { width: 240, height: 240 } 
             });
-            
-            html5QrcodeScanner.render(onScanSuccess, onScanFailure);
-            
-            // Jeda singkat untuk memperbarui status setelah modul html5-qrcode termuat
-            setTimeout(() => {
-                const videoElement = document.querySelector('#reader video');
-                if (videoElement) {
-                    updateStatus("Kamera aktif. Dekatkan QR Code atau Barcode ke kotak pemindai.", "idle");
-                }
-            }, 1500);
+            scannerInstan.render(suksesPindai, gagalPindai);
+            setTimeout(() => { setStatus("Kamera Aktif. Silakan arahkan ke QR/Barcode.", "idle"); }, 1500);
         }
 
-        function onScanSuccess(decodedText, decodedResult) {
-            // Hentikan pemindaian agar tidak mengirim data ganda saat proses berjalan
-            html5QrcodeScanner.clear().catch(err => console.error("Gagal menghentikan scanner:", err));
-            
-            updateStatus(`Kode terdeteksi: "${decodedText}". Mengambil gambar cuplikan...`, "loading");
+        function suksesPindai(decodedText, decodedResult) {
+            scannerInstan.clear().catch(e => console.log(e));
+            setStatus("Mengambil foto cuplikan model...", "loading");
 
             const video = document.querySelector('#reader video');
             if (!video) {
-                updateStatus("Kesalahan Sistem: Gagal menangkap visual bingkai kamera.", "error");
+                setStatus("Eror: Gagal membaca frame visual kamera.", "error");
                 return;
             }
-            
+
             try {
-                // Proses pembuatan gambar snapshot dari kamera
                 const canvas = document.createElement('canvas');
                 canvas.width = video.videoWidth || 640;
                 canvas.height = video.videoHeight || 480;
                 const ctx = canvas.getContext('2d');
                 ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-                const imageDataUrl = canvas.toDataURL('image/jpeg', 0.7);
+                const base64Data = canvas.toDataURL('image/jpeg', 0.7);
 
-                updateStatus("Mengirim data dan gambar ke Google Cloud System...", "loading");
+                setStatus("Mengirim data ke database...", "loading");
 
-                // Menggunakan mode no-cors untuk penanganan bypass pembatasan otentikasi browser
+                // Menggunakan fetch standar yang sinkron dengan penanganan CORS baru backend
                 fetch(WEB_APP_URL, {
                     method: 'POST',
-                    mode: 'no-cors',
-                    headers: { 'Content-Type': 'text/plain' },
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify({
                         scanResult: decodedText,
-                        image: imageDataUrl
+                        image: base64Data
                     })
                 })
-                .then(() => {
-                    updateStatus(`Berhasil! Data "${decodedText}" telah dicatat di Sheet_scan & Drive.`, "success");
+                .then(res => res.json())
+                .then(resData => {
+                    if(resData.status === "success") {
+                        setStatus(`Sukses! Terinput: "${decodedText}"`, "success");
+                    } else {
+                        setStatus("Eror Server: " + resData.message, "error");
+                    }
                 })
                 .catch(err => {
-                    updateStatus(`Gagal mengirim data ke server. Periksa koneksi internet Anda. RIWAYAT: ${err}`, "error");
+                    setStatus("Kendala jaringan / URL Script salah terpasang.", "error");
+                    console.error(err);
                 });
 
-            } catch (canvasErr) {
-                updateStatus(`Gagal memproses gambar model: ${canvasErr.message}`, "error");
+            } catch (errCanvas) {
+                setStatus("Gagal memproses grafis gambar.", "error");
             }
         }
 
-        function onScanFailure(error) {
-            // Callback ini berjalan setiap detik jika kamera tidak mendeteksi QR Code di depannya.
-            // Diabaikan agar tidak memenuhi log status, kecuali jika ada masalah izin atau hardware.
-            const errorStr = String(error);
-            if (errorStr.includes("NotAllowedError")) {
-                updateStatus("Akses Ditolak: Mohon izinkan browser mengakses kamera Anda.", "error");
-                html5QrcodeScanner.clear();
-            } else if (errorStr.includes("NotFoundError")) {
-                updateStatus("Perangkat keras kamera tidak ditemukan di sistem ini.", "error");
-                html5QrcodeScanner.clear();
+        function gagalPindai(err) {
+            // Mengabaikan log repetitif scanning pencarian target QR
+            if(String(err).includes("NotAllowedError")) {
+                setStatus("Akses kamera ditolak oleh browser Anda.", "error");
             }
         }
 
-        function restartScanner() {
-            if (html5QrcodeScanner) {
-                html5QrcodeScanner.clear().then(() => {
-                    initScanner();
-                }).catch(() => {
-                    initScanner();
-                });
+        function ulangiScan() {
+            if(scannerInstan) {
+                scannerInstan.clear().then(jalankanScanner).catch(jalankanScanner);
             } else {
-                initScanner();
+                jalankanScanner();
             }
         }
 
-        // Jalankan pemindai saat halaman selesai dimuat sepenuhnya
-        window.addEventListener('DOMContentLoaded', initScanner);
+        window.addEventListener('DOMContentLoaded', jalankanScanner);
     </script>
 </body>
 </html>
